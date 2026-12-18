@@ -40,6 +40,7 @@ class TtsEngine {
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     this.proc = proc;
+    proc.on('error',err=>{this.lastError=err.message; this.ready=false; this.proc=null;});
     this.rl = '';
 
     proc.stdin.on('error', () => {});

@@ -3,12 +3,23 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "网页版实时语音交互（方案A：云端 ASR/LLM/TTS，本机只做采集/播放/2D 形象）",
+  "description": "白璃 · 大肥鱼 白龙语音与学习助手",
   "scripts": {
     "server": "node server/server.mjs",
-    "dev": "node --watch server/server.mjs"
+    "dev": "node --watch server/server.mjs",
+    "build": "esbuild studio/stage.js --bundle --format=esm --loader:.png=dataurl --minify --outfile=web/vendor/stage.js && esbuild studio/office.js --bundle --format=esm --minify --outfile=web/vendor/office.js",
+    "postinstall": "npm run build",
+    "desktop": "npx --package=electron@42 electron studio/desktop.cjs",
+    "preview-file": "npm run build && node scripts/preview.mjs dafeiyun.html",
+    "browser-file": "npm run build && node scripts/preview.mjs dafeiyun.html --standalone"
   },
   "dependencies": {
+    "@pixiv/three-vrm": "^3.6.1",
+    "esbuild": "^0.28.2",
+    "three": "^0.180.0",
     "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
   }
 }

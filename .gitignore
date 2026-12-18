@@ -52,3 +52,11 @@ Desktop.ini
 build/
 dist/
 *.zip
+
+/web/vendor/stage.js*
+/dafeiyun.html
+
+/web/assets/baili-lines.js
+/web/assets/reference-audio.js
+/web/voice/
+/web/vendor/office.js

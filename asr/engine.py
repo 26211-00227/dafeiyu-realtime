@@ -18,7 +18,7 @@ DEFAULT_LANG = os.environ.get("ASR_LANG", "zh")
 # 提示词能给 base 模型戴“紧箍”：实测同样音频下「大肥宇/教护」→「大肥鱼/交互」
 DEFAULT_PROMPT = os.environ.get(
     "ASR_PROMPT",
-    "以下是普通话对话。大肥鱼、实时语音交互、DeepSeek、语音助手。",
+    "以下是普通话对话。大肥鱼、白璃、比个心、托腮、跳个舞、挥挥手、飞吻、拜拜、语音助手。",
 )
 
 

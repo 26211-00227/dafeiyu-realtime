@@ -1,4 +1,4 @@
-// WS 冒烟测试：连上 -> 收 hello/ready -> 发 text 收 echo -> 发 ping 收 pong -> 发一段二进制音频帧收 audio_ack
+// WS 冒烟测试：连上 -> 收 hello/ready -> 发 text 收 echo -> 发 ping 收 pong -> 发一段二进制音频帧收 audio_metric
 import WebSocket from 'ws';
 
 const ws = new WebSocket('ws://127.0.0.1:8765/ws');
@@ -21,8 +21,8 @@ ws.on('message', (data, bin) => {
     ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
   } else if (m.type === 'pong') {
     ws.send(Buffer.alloc(3200, 1)); // 100ms 16k 16bit 单声道
-  } else if (m.type === 'audio_ack') {
-    got.push(`audio_ack=${m.bytes}`);
+  } else if (m.type === 'audio_metric') {
+    got.push(`audio_metric=${m.bytes}`);
     clearTimeout(timer);
     done(0);
   }

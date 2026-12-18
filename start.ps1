@@ -17,6 +17,7 @@ if (-not $PortSetting -and (Test-Path -LiteralPath $EnvFile)) {
 }
 if ($PortSetting -match '^\d{1,5}$' -and [int]$PortSetting -ge 1 -and [int]$PortSetting -le 65535) { $Port = [int]$PortSetting }
 $Url = "http://127.0.0.1:$Port/"
+New-Item -ItemType Directory -Path (Join-Path $Root 'data') -Force | Out-Null
 $PidFile = Join-Path $Root "data\server.pid"
 $OutLog = Join-Path $Root "data\server.out.log"
 $ErrLog = Join-Path $Root "data\server.err.log"
@@ -37,7 +38,7 @@ if (Test-Port -p $Port) {
 } else {
   Write-Host "[2/3] 启动后端 ..." -ForegroundColor Cyan
   if (-not $Node -or -not (Test-Path -LiteralPath $Node)) { Write-Host "找不到 node：$Node" -ForegroundColor Red; exit 1 }
-  if (-not (Test-Path (Join-Path $Root "node_modules"))) {
+  if (-not (Test-Path (Join-Path $Root "node_modules\@pixiv\three-vrm")) -or -not (Test-Path (Join-Path $Root "web\vendor\stage.js"))) {
     Write-Host "      缺少依赖，先装一次 ..." -ForegroundColor Yellow
     Push-Location $Root
     $Npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source

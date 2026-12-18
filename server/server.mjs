@@ -1,5 +1,6 @@
 // 最小 WebSocket 骨架：健康检查 + WS 回声 + 本地 ASR sidecar（faster-whisper）
 // 跑：node server/server.mjs   （默认 http://127.0.0.1:8765）
+import {handleTool, visionInfo} from './tools.mjs';
 import './env.mjs';                 // 先加载 .env，后面的模块才能读到 key
 import http from 'node:http';
 import fs from 'node:fs';
@@ -39,16 +40,16 @@ function bumpSpeaker(ws, t0) {
 async function speakToClient(ws, text, tag = 'llm') {
   const piece = String(text || '').trim();
   if (!piece || !ws.speaker) return;
-  const gen = ws.speaker.gen;
+  const speaker = ws.speaker;
   const t0 = ws.speaker.t0;
   try {
     const r = await tts.speak(piece);
     if (!r || ws.readyState !== 1) return;
-    if (ws.speaker.gen !== gen) return;              // 期间被打断，丢掉这段音频
+    if (ws.speaker !== speaker || speaker.cancelled) return;              // 期间被打断，丢掉这段音频
     const seq = ++ws.speaker.ttsSeq;
     if (ws.speaker.firstAudioMs == null) {
       ws.speaker.firstAudioMs = Date.now() - t0;
-      console.log(`[tts] 首段音频就绪 ${ws.speaker.firstAudioMs}ms 「${piece}」(${r.ms}ms 合成)`);
+      console.log(`[tts] 首段音频就绪 ${ws.speaker.firstAudioMs}ms(${r.ms}ms 合成)`);
     }
     ws.send(JSON.stringify({
       type: 'tts_audio',
@@ -63,6 +64,7 @@ async function speakToClient(ws, text, tag = 'llm') {
       firstAudioMs: ws.speaker.firstAudioMs,
     }));
   } catch (e) {
+    if(ws.speaker!==speaker || speaker.cancelled)return;
     counters.ttsErrors += 1;
     console.error('[tts] speak error:', e.message);
     if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'tts_error', message: e.message }));
@@ -113,6 +115,7 @@ const asr = {
 function broadcast(obj) {
   const line = JSON.stringify(obj);
   for (const ws of wss.clients) {
+    if(['vad','asr_final','asr_empty'].includes(obj.type)&&!ws.asrOn)continue;
     if (ws.readyState === 1) ws.send(line);
   }
 }
@@ -134,6 +137,7 @@ function startAsr() {
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   asr.proc = proc;
+  proc.on('error',err=>{asr.lastError=err.message;asr.proc=null;asr.ready=false;});
   asr.ready = false;
   asr.rl = '';
 
@@ -161,7 +165,7 @@ function startAsr() {
         if (m.event === 'start') globalThis.__utterPeak = 0;
         broadcast({ type: 'vad', event: m.event, seq: m.seq, speechMs: m.speechMs ?? null });
       } else if (m.type === 'asr_final') {
-        console.log(`[asr] ${m.text}  (${m.asrSeconds}s / RTF ${m.rtf} / 峰值rms ${(globalThis.__utterPeak || 0).toFixed(4)})`);
+        console.log(`[asr] (${m.asrSeconds}s / RTF ${m.rtf} / 峰值rms ${(globalThis.__utterPeak || 0).toFixed(4)})`);
         broadcast({ type: 'asr_final', ...m });
       } else if (m.type === 'asr_empty') {
         broadcast({ type: 'asr_empty', seq: m.seq });
@@ -209,7 +213,9 @@ const STATIC = {
 };
 
 const server = http.createServer((req, res) => {
+  if(!['127.0.0.1','localhost'].some(h=>req.headers.host===h+':'+PORT)){res.writeHead(403);res.end();return;}
   const url = new URL(req.url, 'http://localhost');
+  if(['/vision','/office'].includes(url.pathname))return handleTool(req,res,url.pathname,PYTHON);
   if (url.pathname === '/health') {
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({
@@ -219,17 +225,19 @@ const server = http.createServer((req, res) => {
       clients: wss?.clients.size ?? 0,
       counters,
       asr: { enabled: ASR_ENABLED, ready: asr.ready, model: asr.model, lastError: asr.lastError },
-      llm: llmInfo,
+      llm: llmInfo, vision: visionInfo(),
       tts: { ...ttsInfo, ready: tts.ready, count: tts.stats.count, lastError: tts.lastError },
     }));
     return;
   }
   // 通用静态：/assets/** 与 /vendor/**（Live2D 模型、纹理、第三方库）
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/vendor/')) {
-    const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/vendor/') || /^\/voice\/[a-z]+(?:-\d+)?\.js$/.test(url.pathname)) {
+    let rel;
+    try{rel=decodeURIComponent(url.pathname).replace(/^\/+/,'');if(rel.includes('\0'))throw Error();}
+    catch{res.writeHead(400);res.end();return;}
     const webRoot = path.join(ROOT, 'web');
     const file = path.normalize(path.join(webRoot, rel));
-    if (!file.startsWith(webRoot)) { res.writeHead(403); res.end('forbidden'); return; }
+    if (!file.startsWith(webRoot+path.sep)) { res.writeHead(403); res.end('forbidden'); return; }
     const MIME = {
       '.html': 'text/html; charset=utf-8',
       '.js': 'text/javascript; charset=utf-8',
@@ -264,7 +272,9 @@ const server = http.createServer((req, res) => {
   res.writeHead(404); res.end('not found');
 });
 
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({ server, path: '/ws',
+  verifyClient:({origin,req})=>!origin||['localhost','127.0.0.1'].some(h=>origin==='http://'+h+':'+PORT&&req.headers.host===h+':'+PORT)
+});
 
 wss.on('connection', (ws, req) => {
   const t0 = Date.now();
@@ -336,6 +346,7 @@ wss.on('connection', (ws, req) => {
       return;
     }
     if (msg.type === 'asr_on') {
+      for(const other of wss.clients)if(other!==ws)other.asrOn=false;
       ws.asrOn = true;
       console.log(`[ws] asr_on browser=${msg.browser || '?'} url=${msg.url || '?'} mic=${msg.mic || '?'}`);
       ws.send(JSON.stringify({ type: 'asr_state', on: true }));
@@ -379,7 +390,7 @@ wss.on('connection', (ws, req) => {
     }
     if (msg.type === 'interrupt') {
       // 打断：作废本连接所有未发出的 TTS 音频
-      if (ws.speaker) { ws.speaker.gen += 1; ws.speaker.buf = ''; }
+      if (ws.speaker) { ws.speaker.cancelled = true; ws.speaker.gen += 1; ws.speaker.buf = ''; }
       try { ws.llmAbort?.abort(); } catch {}
       console.log('[ws] 收到打断，已作废未播音频');
       ws.send(JSON.stringify({ type: 'interrupted', ts: Date.now() }));
@@ -391,9 +402,10 @@ wss.on('connection', (ws, req) => {
         ? '（用户用手指戳了你一下，没有开口说话）用一到两句话、口语化地回应，20 字以内，可以撒娇或者吐槽，别说"作为AI"。'
         : String(msg.text || '').trim();
       if (!text) return;
-      ws.history = ws.history || [];
-      ws.history.push({ role: 'user', content: isReaction ? '（戳了她一下）' : text });
-      if (ws.history.length > 10) ws.history = ws.history.slice(-10);
+      const history=Array.isArray(msg.history)?msg.history.slice(-24)
+        .filter(m=>m&&['assistant','user'].includes(m.role)&&typeof m.content==='string')
+        .map(m=>({role:m.role,content:m.content.slice(0,1600)})):ws.history||[];
+      const facts=Array.isArray(msg.facts)?msg.facts.filter(f=>typeof f==='string').slice(-30).map(f=>f.slice(0,240)):[];
       try { ws.llmAbort?.abort(); } catch {}
       const ctrl = new AbortController();
       ws.llmAbort = ctrl;
@@ -407,19 +419,25 @@ wss.on('connection', (ws, req) => {
       if (msg.tts !== 'server') ws.speaker = null;
       else bumpSpeaker(ws, Date.now());
       streamChat({
-        messages: [...ws.history, { role: 'user', content: text }],
+        persona: msg.persona,
+        facts, messages: [...history, { role: 'user', content: text }],
         signal: ctrl.signal,
         onDelta: (d) => {
+          if(ctrl.signal.aborted)return;
           if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'llm_delta', text: d }));
           if (ws.speaker) { ws.speaker.buf += d; drainReady(ws); }
         },
         onDone: (info) => {
           clearTimeout(llmTimer);
+          if(ctrl.signal.aborted)return;
+          if(!isReaction&&!Array.isArray(msg.history))ws.history=[...history,{role:'user',content:text},{role:'assistant',content:info.text}].slice(-24);
           drainReady(ws, true);
-          console.log(`[llm] 「${text}」→「${info.text}」 first=${info.firstTokenMs}ms total=${info.totalMs}ms (${info.provider})`);
+          console.log(`[llm] first=${info.firstTokenMs}ms total=${info.totalMs}ms (${info.provider})`);
           if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'llm_done', ...info, firstAudioMs: ws.speaker?.firstAudioMs ?? null }));
         },
       }).catch((e) => {
+        clearTimeout(llmTimer);
+        if(ws.llmAbort!==ctrl||ctrl.signal.reason?.name==='AbortError')return;
         counters.llmErrors += 1;
         console.error('[llm] error', e.message);
         if (ws.readyState === 1) {
@@ -435,7 +453,7 @@ wss.on('connection', (ws, req) => {
     }
   });
 
-  ws.on('close', () => console.log(`[ws] close after ${Date.now() - t0}ms`));
+  ws.on('close',()=>{ws.llmAbort?.abort();console.log(`[ws] close after ${Date.now() - t0}ms`)});
   ws.send(JSON.stringify({ type: 'ready', idleTimeoutMs: CLIENT_IDLE_MS }));
 });
 

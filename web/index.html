@@ -2,28 +2,69 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
-<title>大肥鱼 · 实时交互 v1.0</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content"/>
+<link rel="icon" href="data:,">
+<title>大肥鱼 · 白璃 3D</title>
 <link rel="stylesheet" href="/style.css" />
-<!-- Live2D：Cubism Core（Live2D Inc. 官方分发）→ pixi.js（MIT）→ pixi-live2d-display（MIT） -->
-<script src="/vendor/live2dcubismcore.min.js"></script>
-<script src="/vendor/pixi.min.js"></script>
-<script src="/vendor/pixi-live2d-display-cubism4.min.js"></script>
 </head>
 <body>
+  <div class="sky"></div>
+  <div id="motes" aria-hidden="true"></div>
+  <div class="mast">
+    <div class="brand"><svg width="38" height="44" viewBox="0 0 40 48" fill="none" stroke="currentColor"><path d="M20 1Q21 20 37 24Q21 27 20 47Q18 28 3 24Q18 20 20 1Z"/><path d="M20 13L24 24L20 35L16 24Z" fill="currentColor"/><ellipse cx="20" cy="24" rx="20" ry="7" transform="rotate(-43 20 24)"/></svg><div>大肥鱼<small>DAFEIYUN</small></div></div>
+    <button id="immerse"><svg viewBox="0 0 24 24"><path d="M3 9V4H9M15 4H21V9M3 15V20H9M15 20H21V15"/></svg><span>沉浸模式</span></button>
+  </div>
   <main class="stage">
     <section class="avatar-pane" id="avatar">
       <div id="live2dHost" class="live2d-host"></div>
-      <canvas id="avatarCanvas" class="avatar-fallback"></canvas>
-      <div class="avatar-tag" id="avatarTag">待机</div>
+      <div id="effects"></div>
+      <div id="subtitles" aria-live="polite"><span id="subUser"></span><strong id="subReply"></strong></div>
+      <div class="avatar-tag"><span id="avatarTag">待机</span><span id="actionState"></span></div>
+      <div class="orbitTip">拖动旋转 · 滚轮缩放</div>
+    <div id="controls" hidden>
+        <div class="views"><button id="full">全身</button><button id="half">半身</button><button id="portrait">近景</button><button id="turn" aria-pressed="false">环绕</button><button id="reset" aria-label="回正" title="回正视角">↺</button></div>
+        <div class="bottom"><button id="subStyle" title="点击切换字幕样式">字幕 · 月白</button><button id="quickMic">按下说话</button></div>
+      </div>
     </section>
     <section class="text-pane">
-      <h1>Live2D · 实时语音交互</h1>
-      <div class="status" id="conn">连接中…</div>
-      <div class="status" id="asrstate">识别引擎：等待后端…</div>
+      <header><h1>白璃</h1><span id="modelNote">白龙 · 全身 3D</span><button id="mute" title="切换语音朗读" aria-label="切换语音朗读"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-5v16l-5-5H4zM16 9q3 3 0 6M19 6q6 6 0 12"/><path class="slash" d="M3 3l18 18"/></svg></button></header>
+      <!-- companion -->
+      <nav id="tabs" aria-label="功能">
+        <button data-tab="dialogue">对话</button><button data-tab="mind">记忆</button><button data-tab="eyes">视觉</button><button data-tab="work">工具</button><button data-tab="looks">形象与声音</button>
+      </nav>
+      <section class="panel" id="dialogue">
+      <div id="chat"><button class="listen" id="tryVoice" title="播放白璃的中文自我介绍">
+      <svg viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-8v6"/></svg>试听白璃</button>
+      <div class="status" id="conn">连接中…</div></div>
+      <div id="thread"><div class="transcript" id="transcript"></div>
+      <div class="reply" id="reply">我在呢。要不要先听听我的声音？</div></div>
+      <div class="actionTitle">互动动作 <i></i><button id="moreActions" aria-expanded="false" aria-controls="allActions">更多动作 ＋</button></div>
+      <div class="actions">
+        <button data-do="比个心"><svg viewBox="0 0 24 24"><path d="M12 21C-8 8 7-1 12 7C17-1 32 8 12 21Z"/></svg>比心</button>
+        <button data-do="托腮"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 0-9 9M8 10v1m7-1v1m-6 4q2 2 5 0M15 22q0-5 6-7l-2 6"/></svg>托腮</button>
+        <button data-do="跳个舞"><svg viewBox="0 0 24 24"><path d="M9 17V6l11-3v12M9 10l11-3"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/></svg>跳舞</button>
+        <button data-do="飞吻"><svg viewBox="0 0 24 24"><path d="M13 19C0 12 10 7 13 11C16 7 26 12 13 19ZM8 3l2 3M3 7l3 1M2 13h2"/></svg>飞吻</button>
+        <button data-do="挥挥手"><svg viewBox="0 0 24 24"><path d="M5 12L3 8q0-3 2-1l4 5-3-7q0-3 2-1l4 7-2-8q1-2 2 0l3 8-1-6q1-2 2 0l2 9q3-5 4-2l-3 7Q10 26 5 12ZM2 16l2 4"/></svg>挥手</button>
+      </div>
+      <div id="allActions" hidden>
+        <button data-do="转一圈">转圈</button><button data-do="展开翅膀">展翅</button><button data-do="走两步">走两步</button><button data-do="靠近一点，给我一个飞吻">靠近飞吻</button><button data-do="点头">点头</button><button data-do="眨眼">眨眼</button><button data-do="抱抱我">拥抱</button><button data-do="行礼">行礼</button><button data-do="晚安">小憩</button>
+      </div>
+      <button class="combo" data-do="给我飞吻一个，然后拜拜">连续动作　飞吻，然后拜拜 <span>↗</span></button>
+      <div class="row composer"><input id="say" maxlength="320" placeholder="发指令，或输入「朗读」加文字" /><button id="send" aria-label="发送"><svg viewBox="0 0 24 24"><path d="M3 10L21 3L14 21L11 13Z M11 13L21 3"/></svg></button></div>
+      <div class="audioButtons"><button id="rec" class="rec">开始说话</button><button id="handsFree" aria-pressed="false" hidden>连续对话</button><button id="hush" class="stop" title="停止说话和当前动作"><svg viewBox="0 0 20 20"><rect x="4" y="4" width="12" height="12" rx="2" fill="currentColor"/></svg>停止</button></div>
+      <small id="audioHint" role="status"></small>
+      <div id="nudge" role="status"></div>
+<details id="onlineOptions"><summary>自由对话与看图 · 可选连接</summary>
+        <small>可连接支持聊天接口的模型。仅使用可信服务和限额密钥。服务需要允许网页直接访问。密钥仅在本页使用，刷新后清除。</small>
+        <input id="provider" type="url" aria-label="模型接口地址" autocomplete="off" placeholder="接口地址，如 https://example.com/v1" />
+        <input id="providerModel" aria-label="模型名称" autocomplete="off" placeholder="模型名称" />
+        <input id="providerKey" type="password" aria-label="服务密钥" autocomplete="off" placeholder="服务密钥（如有）" />
+        <button id="connectModel">启用本次连接</button>
+        <small id="modelStatus" role="status"></small></details>
+      <details><summary>麦克风、识别与运行状态</summary><div class="bar"><span class="dot" id="dot"></span><span id="mic">麦克风未开启</span></div>      <div class="status" id="asrstate">识别引擎：等待后端…</div>
       <div class="status" id="llmstate">大模型：查询中…</div>
       <div class="status" id="ttsstate">语音：待启动</div>
       <div class="status" id="avatarstate">形象：加载中…</div>
-      <button id="rec" class="rec">● 开始说话</button>
       <div class="row">
         <button id="pickAudio" class="mini">📁 上传音频试识别</button>
         <input type="file" id="audioFile" accept="audio/*,.wav,.mp3,.m4a,.ogg" hidden />
@@ -32,31 +73,79 @@
       <select id="micSel" class="mic-sel" title="选择麦克风">
         <option value="">麦克风：默认设备</option>
       </select>
-      <select id="ttsMode" class="mic-sel" title="语音引擎">
-        <option value="system-local">语音：系统·本地音（起声最快，机械）</option>
-        <option value="system">语音：系统·自然音（好听，起声 0.4–2.6s）</option>
-        <option value="server">语音：云端 edge 音色（起声 2–3s）</option>
-      </select>
-      <div class="row">
-        <select id="voiceSel" class="mic-sel" title="音色">
-          <option value="">音色：跟随引擎默认</option>
-        </select>
-        <button id="voiceTest" class="mini">🔊 试听</button>
-      </div>
       <label class="auto"><input type="checkbox" id="autoAsk" checked /> 识别完自动问模型</label>
-      <div class="reply" id="reply"><span class="hint">她的回答会在这里逐字出现</span></div>
-      <div class="transcript" id="transcript">
-        <div class="hint">说话 → 停顿 0.4 秒 → 右边这里出现识别文字</div>
-      </div>
       <ul class="log" id="log"></ul>
-      <input id="say" placeholder="打字问一句，回车试试（不接麦克风也能测）" />
+</details>
+      </section>
+      <section class="panel" id="mind" hidden>
+        <h2>记忆簿</h2><small id="storageNote" hidden>此浏览器未能写入本地存储，新记忆暂时只在本页保留。</small>
+        <small>保存在此浏览器。启用后，最近的记忆与对话会随提问发送给你主动连接的模型。</small>
+        <label><input type="checkbox" id="remember"> 跨会话记忆与历史</label>
+        <label><input type="checkbox" id="extract"> 自动摘录偏好、课程和考试</label>
+        <div class="row"><input id="fact" maxlength="220" placeholder="例如：我是物流技术工程专业的大一学生"><button id="saveFact">记住</button></div>
+        <div id="facts"></div>
+        <details><summary>查看对话历史</summary><div id="past"></div></details>
+        <button id="erase">清空记忆和对话历史</button>
+        <h2>主动关心</h2>
+        <select id="frequency" aria-label="主动提醒频率"><option value="0">仅手动提醒</option><option value="25">每 25 分钟</option><option value="45">每 45 分钟</option><option value="90">每 90 分钟</option></select>
+        <label><input type="checkbox" id="quiet"> 游戏勿扰 · 暂停所有提醒</label>
+        <small>页面打开时生效。离开窗口或进入全屏时，主动关心会等待你回来。</small>
+        <input type="datetime-local" id="when" aria-label="提醒时间">
+        <div class="row"><input id="todo" maxlength="100" placeholder="提醒我交作业"><button id="addTask">添加</button></div>
+        <div id="agenda"></div>
+      </section>
+      <section class="panel" id="eyes" hidden>
+        <h2>看一眼</h2>
+        <small id="visionInfo">先预览，再决定是否发送。只取一帧，随即关闭采集。</small>
+        <div class="row"><button id="screenShot">截取窗口</button><button id="cameraShot">拍一张</button><button id="choose">选图片</button><input id="picture" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>
+        <img hidden id="capture" alt="本次选中的画面">
+        <textarea id="question" rows="3">请帮我看看这张图，用简单的话解释一下。</textarea>
+        <div class="row"><button id="analyse" disabled>发送分析</button><button id="discard">丢弃</button></div>
+        <div id="visionResult" role="status"></div><button id="configureModel" hidden>设置看图模型</button>
+      </section>
+      <section class="panel" id="work" hidden>
+        <h2>学习与项目</h2><small id="officeInfo">生成计划后，可自行编辑并导出文档。</small>
+        <div class="row"><input id="query" placeholder="搜索学习资料"><button id="search">搜索</button></div>
+        <textarea rows="7" id="notes" maxlength="10000" placeholder="第一行写标题，下面写内容。导出 Excel 时用逗号分列。"></textarea>
+        <div class="row"><button id="plan">生成学习计划</button><button id="copyReply">取上一条回复</button></div>
+        <div class="row"><button data-kind="docx">Word</button><button data-kind="xlsx">Excel</button><button data-kind="pptx">PPT</button></div>
+        <div id="toolResult" role="status"></div>
+      </section>
+      <section class="panel" id="looks" hidden>
+      <h2>声音</h2><small id="voiceInfo">白璃的中文音色来自你提供的日语录音，在此设备合成。</small>
+      <div class="row voiceTools">
+       <button id="voiceTest">中文试听</button><button id="originalVoice">原声对照</button><button id="cancelVoice">停止</button>
+      </div>
+      <div id="reader">
+        <label for="readText">想让白璃说什么？</label>
+        <textarea id="readText" rows="2" maxlength="160" placeholder="输入一两句中文，点下方朗读"></textarea>
+        <button id="readAloud" class="rec">朗读这句</button>
+        <small id="voiceProgress" role="status"></small>
+      </div>
+      <details id="voiceOptions"><summary>更多语音设置</summary>
+      <select id="ttsMode" class="mic-sel" aria-label="语音引擎">
+        <option value="system-baili" selected>白璃 · 参考音色（本机合成）</option>
+        <option value="system-local">系统语音 · 本机中文</option>
+        <option value="system">系统语音 · 自然音</option>
+        <option value="server">云端 Edge 音色 · 需联网</option>
+      </select>
+      <select id="voiceSel" class="mic-sel" title="系统音色"><option value="">音色跟随引擎默认值</option></select>
+      <label id="clipSetting"><input type="checkbox" id="clips" checked> 常用台词使用提前合成的白璃配音</label>
+      <label>朗读语速 <input type="range" id="speed" min="0.82" max="1.2" step=".02" value="1"><output id="speedText">1.00×</output></label>
+      <label id="toneSetting"><input type="checkbox" id="intonation" checked> 根据语气调整系统语音语速和音调</label></details>
+      <h2>形象</h2><div class="wardrobe">
+        <label>角色色调<select id="palette"><option value="lagoon">银白</option><option value="lilac">丁香紫</option><option value="peach">杏色</option><option value="jade">水绿</option></select></label>
+        <label>光线<select id="finish"><option value="soft">柔光</option><option value="flat">漫射光</option><option value="gloss">高光</option></select></label>
+        <label>场景<select id="place"><option value="room">星月露台</option><option value="sea">晨光</option><option value="night">暮色</option><option value="clear">透明图层</option></select></label>
+        <label>性格<select id="persona"><option value="lively">活泼</option><option selected value="kind">温柔</option><option value="calm">冷静</option></select></label>
+      </div>
+      <div class="row"><button class="mini" id="importModel">导入 VRM</button><input id="vrm" type="file" hidden accept=".vrm"><button class="mini" id="builtin" hidden>恢复白璃</button><small>导入其他模型后，专属动作会切回白璃。</small></div>
+      <div class="row"><label for="renderMode">画面流畅度</label><select id="renderMode"><option value="auto">自动</option><option value="quality">高画质</option><option value="fluid">流畅</option></select><button hidden>重新载入</button></div>
+      <label><input type="checkbox" id="cycle"> 随昼夜切换色调和场景</label>
+      </section>
     </section>
   </main>
-  <footer class="bar">
-    <span class="dot" id="dot"></span>
-    <span id="mic">麦克风：待启动</span>
-    <span class="credit">This content uses sample data owned and copyrighted by Live2D Inc.</span>
-  </footer>
+
   <script src="/app.js" type="module"></script>
 </body>
 </html>

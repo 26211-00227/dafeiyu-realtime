@@ -88,7 +88,13 @@ def main() -> int:
         emit({"id": rid, "type": "start", "text": text})
         t0 = time.time()
         try:
-            audio, marks = loop.run_until_complete(synth(text, voice, rate, pitch))
+            # Change cadence slightly per sentence, preserving custom base rate and pitch.
+            playful = any(word in text for word in ("哈哈", "太好了", "好呀", "！"))
+            gentle = any(word in text for word in ("辛苦", "累了", "休息", "晚安"))
+            delta = 4 if playful else -10 if gentle else 0
+            speed = f"{int(rate.rstrip('%')) + delta:+d}%"
+            tone = f"{int(pitch.removesuffix('Hz')) + (5 if playful else -3 if gentle else 0):+d}Hz"
+            audio, marks = loop.run_until_complete(synth(text, voice, speed, tone))
         except Exception as exc:  # noqa: BLE001
             emit({"id": rid, "type": "error", "message": f"{type(exc).__name__}: {exc}"})
             continue
