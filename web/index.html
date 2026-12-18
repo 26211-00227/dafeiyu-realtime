@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>大肥鱼 · 实时交互 v1.0</title>
+<link rel="stylesheet" href="/style.css" />
+<!-- Live2D：Cubism Core（Live2D Inc. 官方分发）→ pixi.js（MIT）→ pixi-live2d-display（MIT） -->
+<script src="/vendor/live2dcubismcore.min.js"></script>
+<script src="/vendor/pixi.min.js"></script>
+<script src="/vendor/pixi-live2d-display-cubism4.min.js"></script>
+</head>
+<body>
+  <main class="stage">
+    <section class="avatar-pane" id="avatar">
+      <div id="live2dHost" class="live2d-host"></div>
+      <canvas id="avatarCanvas" class="avatar-fallback"></canvas>
+      <div class="avatar-tag" id="avatarTag">待机</div>
+    </section>
+    <section class="text-pane">
+      <h1>Live2D · 实时语音交互</h1>
+      <div class="status" id="conn">连接中…</div>
+      <div class="status" id="asrstate">识别引擎：等待后端…</div>
+      <div class="status" id="llmstate">大模型：查询中…</div>
+      <div class="status" id="ttsstate">语音：待启动</div>
+      <div class="status" id="avatarstate">形象：加载中…</div>
+      <button id="rec" class="rec">● 开始说话</button>
+      <div class="row">
+        <button id="pickAudio" class="mini">📁 上传音频试识别</button>
+        <input type="file" id="audioFile" accept="audio/*,.wav,.mp3,.m4a,.ogg" hidden />
+        <span class="mini-hint" id="fileHint">选一段录音，走同一条识别链路（绕开麦克风权限）</span>
+      </div>
+      <select id="micSel" class="mic-sel" title="选择麦克风">
+        <option value="">麦克风：默认设备</option>
+      </select>
+      <select id="ttsMode" class="mic-sel" title="语音引擎">
+        <option value="system-local">语音：系统·本地音（起声最快，机械）</option>
+        <option value="system">语音：系统·自然音（好听，起声 0.4–2.6s）</option>
+        <option value="server">语音：云端 edge 音色（起声 2–3s）</option>
+      </select>
+      <div class="row">
+        <select id="voiceSel" class="mic-sel" title="音色">
+          <option value="">音色：跟随引擎默认</option>
+        </select>
+        <button id="voiceTest" class="mini">🔊 试听</button>
+      </div>
+      <label class="auto"><input type="checkbox" id="autoAsk" checked /> 识别完自动问模型</label>
+      <div class="reply" id="reply"><span class="hint">她的回答会在这里逐字出现</span></div>
+      <div class="transcript" id="transcript">
+        <div class="hint">说话 → 停顿 0.4 秒 → 右边这里出现识别文字</div>
+      </div>
+      <ul class="log" id="log"></ul>
+      <input id="say" placeholder="打字问一句，回车试试（不接麦克风也能测）" />
+    </section>
+  </main>
+  <footer class="bar">
+    <span class="dot" id="dot"></span>
+    <span id="mic">麦克风：待启动</span>
+    <span class="credit">This content uses sample data owned and copyrighted by Live2D Inc.</span>
+  </footer>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

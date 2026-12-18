@@ -1,0 +1,54 @@
+# Credentials
+.env
+.env.*
+!.env.example
+.npmrc
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Dependencies and caches
+.venv/
+venv/
+node_modules/
+__pycache__/
+*.py[cod]
+.cache/
+cache/
+caches/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.window-profile/
+
+# Runtime and private data
+logs/
+*.log
+*.pid
+*.jsonl
+*.sqlite*
+*.db
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.ogg
+*.opus
+recordings/
+chats/
+chat_history/
+/data/*
+!/data/composite_half.png
+!/data/composite_half_web.jpg
+!/data/variant_half.png
+
+# Local output
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+build/
+dist/
+*.zip

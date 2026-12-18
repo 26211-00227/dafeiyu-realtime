@@ -1,0 +1,14 @@
+{
+  "name": "realtime-avatar",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "网页版实时语音交互（方案A：云端 ASR/LLM/TTS，本机只做采集/播放/2D 形象）",
+  "scripts": {
+    "server": "node server/server.mjs",
+    "dev": "node --watch server/server.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.23.0"
+  }
+}
