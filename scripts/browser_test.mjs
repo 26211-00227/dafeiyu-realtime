@@ -102,3 +102,52 @@ assert.equal(mic.active(), false);
 console.log(
   'PASS local speech chunking, vowel shapes, URL checks and simulated continuous speech consent, pause, resume and stop',
 );
+
+// A partial recognition may cancel playback, but may never submit a partial question.
+document.hidden = false;
+let partial = '',
+  interrupts = 0,
+  turns = [],
+  preparations = 0;
+busy = false;
+const live = webMicrophone({
+  busy: () => busy,
+  prepare: () => {
+    busy = false;
+    preparations++;
+  },
+  heard: (text) => {
+    turns.push(text);
+    busy = true;
+  },
+  consent: () => true,
+  show: () => {},
+  hint: () => {},
+  allowInterruption: () => true,
+  interrupt: () => {
+    busy = false;
+    interrupts++;
+  },
+  interim: (t) => {
+    partial = t;
+  },
+});
+live.start(true);
+now.sentence('什么是导数');
+advance();
+assert.equal(live.listening(), true);
+const part = (t) => now.onresult({ results: [Object.assign([{ transcript: t }], { isFinal: false })] });
+part('举');
+part('举个');
+assert.equal(interrupts, 1);
+assert.equal(partial, '举个');
+assert.deepEqual(turns, ['什么是导数']);
+now.sentence('举个例子');
+assert.deepEqual(turns, ['什么是导数', '举个例子']);
+live.resumeNow();
+assert.equal(preparations, 2);
+assert.equal(live.listening(), true);
+live.stop();
+advance();
+assert.equal(live.active(), false);
+console.log('PASS headset interruption, final-only submission, button interruption and stop');

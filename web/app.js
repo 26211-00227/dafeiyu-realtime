@@ -1,3 +1,4 @@
+import { setupDevice, deviceReady, answerOnDevice, generating, cancelAnswer } from './assets/device-chat.js';
 import { storage } from './assets/storage.js';
 import { webMicrophone } from './assets/microphone.js';
 import { articulation } from './assets/articulation.js';
@@ -6,6 +7,7 @@ import { reader } from './assets/reader.js';
 import { tab, question, answered, cancelTurn, command, startCare } from './assets/companion.js';
 import { parseGesture } from './assets/actions.js';
 const bundled = !!window.BUNDLED;
+const hasOriginalVoice = !!window.__bailiVoice?.reference;
 const hasVoicePack = window.SPLIT_VOICE || !!document.getElementById('voice-pack.js');
 const systemVoiceOnly = bundled && !hasVoicePack && !window.__bailiVoice?.lines;
 let driver = null,
@@ -54,7 +56,7 @@ for (const id of ['palette', 'finish', 'place', 'persona', 'ttsMode']) {
 }
 byId('importModel').onclick = () => byId('vrm').click();
 function react(area) {
-  if (state === 'speaking') return; // 她正在说话就别插嘴
+  if (state === 'speaking' || state === 'thinking') return; // 她正在说话就别插嘴
   const now = Date.now();
   if (now - lastTapAt < 1200) return; // 防连点
   lastTapAt = now;
@@ -514,7 +516,8 @@ function encodeWav(chunkList, rate) {
 // ── 交互 ─────────────────────────────────────────────
 const btn = document.getElementById('rec');
 btn.addEventListener('click', () => {
-  if (bundled) return browserMic.start();
+  if (bundled)
+    return browserMic.active() && !browserMic.listening() ? browserMic.resumeNow() : browserMic.start();
   if (recording) stopCapture();
   else
     startCapture({ selftest: SELFTEST }).catch((err) => {
@@ -558,12 +561,28 @@ async function chatOnline(text) {
     { role: 'user', content: text },
   ];
   try {
-    const reply = await complete(messages);
+    let spoken = 0;
+    const reply = deviceReady()
+      ? await answerOnDevice(messages, (partial) => {
+          if (!partial) return;
+          replyEl.textContent = partial;
+          byId('thread').scrollTop = byId('thread').scrollHeight;
+          if (muted) return;
+          // Start speaking a sentence while the next one is being generated.
+          const end = partial.slice(spoken).search(/[。！？!?；\n]/u);
+          if (end >= 0) {
+            const phrase = partial.slice(spoken, spoken + end + 1).trim();
+            spoken += end + 1;
+            if (phrase) speakSystem(phrase);
+          }
+        })
+      : await complete(messages);
     replyEl.textContent = reply;
     answered(reply);
     setEmotion(pickEmotion(reply));
-    if (muted) setState('idle');
-    else speakSystem(reply);
+    const rest = reply.slice(spoken).trim();
+    if (!muted && rest) speakSystem(rest);
+    else if (!playing && !speech.busy() && !window.speechSynthesis?.speaking) setState('idle');
   } catch (err) {
     if (err.name === 'AbortError') return;
     cancelTurn();
@@ -586,7 +605,14 @@ function ask(text) {
 
   const local = command(text);
   disconnectRequest();
-  if (bundled && currentModel() && !local && !gesture && !/^停(下|止|一下)?[吧。！]?$/.test(text))
+  cancelAnswer();
+  if (
+    bundled &&
+    (deviceReady() || currentModel()) &&
+    !local &&
+    !gesture &&
+    !/^停(下|止|一下)?[吧。！]?$/.test(text)
+  )
     return chatOnline(text);
   driver?.perform?.([]);
   if (local || gesture || bundled || /^停(下|止|一下)?[吧。！]?$/.test(text)) {
@@ -950,6 +976,7 @@ async function pumpQueue() {
   ringEl?.classList.remove('active');
   // 被打断时 state 已经是 listening，这里不要再拉回 idle
   if (state === 'speaking') setState(recording ? 'listening' : 'idle');
+  if (browserMic?.listening() && !generating() && !speech.busy()) setState('listening');
   if (!speech.busy()) voiceStatus('');
   ttsStateEl.textContent = '语音：空闲';
 }
@@ -996,6 +1023,7 @@ const speech = reader({
   },
 });
 function halt(preserveMic = false) {
+  cancelAnswer();
   disconnectRequest();
   cancelTurn();
   driver?.perform?.([]);
@@ -1010,7 +1038,7 @@ function audition(text, original = false, clips = true) {
   replyEl.textContent = text;
   byId('subUser').textContent = '';
   setEmotion('happy');
-  if (systemVoiceOnly) return speakSystem(text);
+  if (systemVoiceOnly || (window.BAILI_SITE && ttsMode() !== 'system-baili')) return speakSystem(text);
   return speech.speak(text, { original, useClips: clips });
 }
 if (!bundled) connect();
@@ -1150,7 +1178,29 @@ if (bundled) {
   llmStateEl.textContent = '当前使用本机动作指令与日常短句。';
   ttsStateEl.textContent = '白璃 · 参考音色已载入';
   btn.textContent = '语音指令';
-  if (systemVoiceOnly) {
+  byId('originalVoice').hidden = !hasOriginalVoice;
+  if (!hasOriginalVoice) byId('voiceInfo').textContent = '白璃的中文语音在本机合成。';
+  if (window.BAILI_SITE) {
+    byId('voiceInfo').textContent =
+      '常用台词直接播放。首次朗读新句子会下载约 155 MB 的白璃音色，在本机合成。';
+    byId('voiceWarm').hidden = false;
+    byId('voiceWarm').onclick = async () => {
+      const b = byId('voiceWarm');
+      b.disabled = true;
+      b.textContent = '载入中…';
+      try {
+        await speech.warmup();
+        b.textContent = '音色已就绪';
+      } catch {
+        b.textContent = '重试加载';
+        b.disabled = false;
+        voiceStatus('音色加载失败，请检查网络或选择系统语音。', true);
+      }
+    };
+    byId('interruptOption').hidden = false;
+    byId('reply').textContent = '先启用本机 AI，再点「实时对话」就能问我问题。也可以直接说“挥挥手”。';
+    setupDevice(halt, currentModel);
+  } else if (systemVoiceOnly) {
     byId('ttsMode').querySelector('[value=system-baili]').remove();
     if (!byId('ttsMode').value) byId('ttsMode').value = 'system-local';
     byId('originalVoice').hidden = true;
@@ -1264,23 +1314,34 @@ function micUI(on) {
 }
 const browserMic = bundled
   ? webMicrophone({
+      allowInterruption: () => byId('interruptible').checked && autoAskEl.checked,
+      interim: (text) => {
+        byId('subUser').textContent = '我　' + text;
+      },
+      interrupt: () => {
+        halt(true);
+        setState('listening');
+      },
       busy: () =>
+        generating() ||
         state === 'thinking' ||
         state === 'speaking' ||
         playing ||
         speech.busy() ||
         !!window.speechSynthesis?.speaking,
       prepare: () => {
-        disconnectRequest();
-        stopSpeaking();
+        halt(true);
         if (!muted) ensureCtx();
       },
       show: (listening, continuous) => {
         micUI(listening);
         byId('handsFree').setAttribute('aria-pressed', String(continuous));
-        byId('handsFree').textContent = continuous ? '结束对话' : '连续对话';
-        if (continuous) byId('quickMic').textContent = '结束对话';
-        if (listening) setState('listening');
+        byId('handsFree').textContent = continuous ? '结束对话' : '实时对话';
+        byId('interruptible').disabled = continuous;
+        if (continuous && !listening) btn.textContent = '打断提问';
+        if (continuous) byId('quickMic').textContent = listening ? '结束对话' : '打断提问';
+        if (listening && !playing && !generating() && !speech.busy() && !window.speechSynthesis?.speaking)
+          setState('listening');
         else if (state === 'listening') setState('idle');
       },
       heard: (text) => {
@@ -1299,7 +1360,18 @@ const browserMic = bundled
     })
   : null;
 byId('handsFree').hidden = !bundled;
-byId('handsFree').onclick = () => browserMic?.start(true);
+byId('handsFree').onclick = () => {
+  if (browserMic?.active()) return halt();
+  if (window.BAILI_SITE && !deviceReady() && !currentModel()) {
+    if (
+      !confirm(
+        '本机 AI 尚未启用，现在只能用动作、提醒和日常短句。要继续吗？选择取消后，可先点「启用本机 AI」。',
+      )
+    )
+      return;
+  }
+  browserMic?.start(true);
+};
 byId('send').onclick = () => {
   if (sayEl.value.trim()) {
     ask(sayEl.value.trim());

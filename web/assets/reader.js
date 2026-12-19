@@ -74,18 +74,25 @@ export function reader({ status, prepare, play, finish }) {
   });
   let bank = window.__bailiVoice || {};
   delete window.__bailiVoice;
-  const library = window.BUNDLED
-    ? Promise.resolve()
-    : Promise.all(
-        ['baili-lines', 'reference-audio'].map((file) => {
-          const path = './assets/' + file + '.js';
-          return import(path)
-            .then((data) => {
-              Object.assign(bank, data);
-            })
-            .catch(() => {});
-        }),
-      );
+  const library = window.BAILI_SITE
+    ? fetch('./clips.json')
+        .then((res) => res.json())
+        .then((lines) => {
+          bank.lines = lines;
+        })
+        .catch(() => {})
+    : window.BUNDLED
+      ? Promise.resolve()
+      : Promise.all(
+          ['baili-lines', 'reference-audio'].map((file) => {
+            const path = './assets/' + file + '.js';
+            return import(path)
+              .then((data) => {
+                Object.assign(bank, data);
+              })
+              .catch(() => {});
+          }),
+        );
   function stop() {
     epoch++;
     serial = Promise.resolve();
@@ -145,6 +152,7 @@ export function reader({ status, prepare, play, finish }) {
   return {
     speak,
     stop,
+    warmup: synthesizer.warmup,
     busy: () => pending > 0,
     ready: () => library.then(() => !!bank.lines),
     forget: () => cache.clear(),

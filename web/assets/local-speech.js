@@ -30,7 +30,19 @@ function fromBase64(str) {
 }
 async function readBinary(info) {
   const compressed = [];
-  for (const path of info.parts) compressed.push(fromBase64(await part(path)));
+  if (window.BAILI_SITE) {
+    // Fetch a few binary segments at a time, then use the same hash check as offline builds.
+    for (let n = 0; n < info.parts.length; n += 4) {
+      const batch = await Promise.all(
+        info.parts.slice(n, n + 4).map(async (file) => {
+          const res = await fetch('./voice/' + file, { cache: 'force-cache', credentials: 'omit' });
+          if (!res.ok) throw Error('音色包下载失败，请检查网络。');
+          return new Uint8Array(await res.arrayBuffer());
+        }),
+      );
+      compressed.push(...batch);
+    }
+  } else for (const path of info.parts) compressed.push(fromBase64(await part(path)));
   const buffer = await new Response(
     new Blob(compressed).stream().pipeThrough(new DecompressionStream('deflate')),
   ).arrayBuffer();
@@ -49,7 +61,7 @@ export function createVoice(onStatus) {
     active,
     number = 0;
   async function load() {
-    const manifest = await part('pack.js'),
+    const manifest = window.BAILI_SITE || (await part('pack.js')),
       bytes = {};
     for (const [i, f] of manifest.entries()) {
       onStatus('正在载入本地音色 ' + (i + 1) + ' / ' + manifest.length);

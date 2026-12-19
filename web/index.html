@@ -37,7 +37,20 @@
       <svg viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-8v6"/></svg>试听白璃</button>
       <div class="status" id="conn">连接中…</div></div>
       <div id="thread"><div class="transcript" id="transcript"></div>
-      <div class="reply" id="reply">我在呢。要不要先听听我的声音？</div></div>
+      <div class="reply" id="reply">我在呢。点「试听白璃」听我说话，或试试让我挥挥手。</div></div>
+      <section id="device" hidden aria-label="本机问答">
+        <div class="deviceBar"><button id="deviceLoad">启用本机 AI</button><span id="deviceInfo" role="status">免密钥 · 首次下载 491 MB</span></div>
+        <progress id="deviceProgress" max="100" value="0" hidden></progress>
+        <details id="deviceMore"><summary>下载说明与文件导入</summary>
+          <small>使用千问 0.5B 在本机处理语音转成的文字。只支持文字问答，重要答案请核对。首次从 Hugging Face 下载，建议使用 Wi-Fi。若下载失败，可自行获取 <a id="modelLink" target="_blank" rel="noreferrer">官方 Q4_K_M 文件</a>，再在这里选择。模型保存在浏览器缓存中。</small>
+          <input id="importModelFile" type="file" accept=".gguf" aria-label="导入千问 GGUF 模型">
+        </details>
+      </section>
+      <div class="row composer"><input id="say" maxlength="320" placeholder="发指令，或输入「朗读」加文字" /><button id="send" aria-label="发送"><svg viewBox="0 0 24 24"><path d="M3 10L21 3L14 21L11 13Z M11 13L21 3"/></svg></button></div>
+      <div class="audioButtons"><button id="rec" class="rec">开始说话</button><button id="handsFree" aria-pressed="false" hidden>实时对话</button><button id="hush" class="stop" title="停止说话和当前动作"><svg viewBox="0 0 20 20"><rect x="4" y="4" width="12" height="12" rx="2" fill="currentColor"/></svg>停止</button></div>
+      <label id="interruptOption" hidden><input type="checkbox" id="interruptible"> 允许语音插话（请戴耳机，避免回声）</label>
+      <small id="audioHint" role="status"></small>
+      <div id="nudge" role="status"></div>
       <div class="actionTitle">互动动作 <i></i><button id="moreActions" aria-expanded="false" aria-controls="allActions">更多动作 ＋</button></div>
       <div class="actions">
         <button data-do="比个心"><svg viewBox="0 0 24 24"><path d="M12 21C-8 8 7-1 12 7C17-1 32 8 12 21Z"/></svg>比心</button>
@@ -50,12 +63,8 @@
         <button data-do="转一圈">转圈</button><button data-do="展开翅膀">展翅</button><button data-do="走两步">走两步</button><button data-do="靠近一点，给我一个飞吻">靠近飞吻</button><button data-do="点头">点头</button><button data-do="眨眼">眨眼</button><button data-do="抱抱我">拥抱</button><button data-do="行礼">行礼</button><button data-do="晚安">小憩</button>
       </div>
       <button class="combo" data-do="给我飞吻一个，然后拜拜">连续动作　飞吻，然后拜拜 <span>↗</span></button>
-      <div class="row composer"><input id="say" maxlength="320" placeholder="发指令，或输入「朗读」加文字" /><button id="send" aria-label="发送"><svg viewBox="0 0 24 24"><path d="M3 10L21 3L14 21L11 13Z M11 13L21 3"/></svg></button></div>
-      <div class="audioButtons"><button id="rec" class="rec">开始说话</button><button id="handsFree" aria-pressed="false" hidden>连续对话</button><button id="hush" class="stop" title="停止说话和当前动作"><svg viewBox="0 0 20 20"><rect x="4" y="4" width="12" height="12" rx="2" fill="currentColor"/></svg>停止</button></div>
-      <small id="audioHint" role="status"></small>
-      <div id="nudge" role="status"></div>
-<details id="onlineOptions"><summary>自由对话与看图 · 可选连接</summary>
-        <small>可连接支持聊天接口的模型。仅使用可信服务和限额密钥。服务需要允许网页直接访问。密钥仅在本页使用，刷新后清除。</small>
+<details id="onlineOptions"><summary>外部 AI 与图片分析 · 可选</summary>
+        <small>这里可以连接其他 AI 服务。分析图片需要支持看图的模型。仅使用可信服务和限额密钥。服务需要允许网页直接访问。密钥仅在本页使用，刷新后清除。</small>
         <input id="provider" type="url" aria-label="模型接口地址" autocomplete="off" placeholder="接口地址，如 https://example.com/v1" />
         <input id="providerModel" aria-label="模型名称" autocomplete="off" placeholder="模型名称" />
         <input id="providerKey" type="password" aria-label="服务密钥" autocomplete="off" placeholder="服务密钥（如有）" />
@@ -114,7 +123,7 @@
       <section class="panel" id="looks" hidden>
       <h2>声音</h2><small id="voiceInfo">白璃的中文音色来自你提供的日语录音，在此设备合成。</small>
       <div class="row voiceTools">
-       <button id="voiceTest">中文试听</button><button id="originalVoice">原声对照</button><button id="cancelVoice">停止</button>
+       <button id="voiceTest">中文试听</button><button id="voiceWarm" hidden>预载音色</button><button id="originalVoice">原声对照</button><button id="cancelVoice">停止</button>
       </div>
       <div id="reader">
         <label for="readText">想让白璃说什么？</label>

@@ -1,12 +1,21 @@
-// Hands-free mode still uses one browser recognition session per sentence.
-// Never listen during playback or automatically resume after a hidden page,
-// an error, a stop request, or a microphone permission change.
-export function webMicrophone({ busy, prepare, show, heard, hint, consent }) {
+// Hands-free speech sessions. Listening during playback requires explicit headphone mode.
+export function webMicrophone({
+  busy,
+  prepare,
+  show,
+  heard,
+  hint,
+  consent,
+  allowInterruption = () => false,
+  interim = () => {},
+  interrupt = () => {},
+}) {
   let current = null,
     enabled = false,
     retry = 0,
     quiet = 0,
     authorized = false;
+  const duplex = () => enabled && allowInterruption();
   function stop() {
     clearTimeout(retry);
     enabled = false;
@@ -25,7 +34,7 @@ export function webMicrophone({ busy, prepare, show, heard, hint, consent }) {
       stop();
       return;
     }
-    if (busy()) {
+    if (!duplex() && busy()) {
       retry = setTimeout(again, 240);
       return;
     }
@@ -53,10 +62,21 @@ export function webMicrophone({ busy, prepare, show, heard, hint, consent }) {
     }
     r.lang = 'zh-CN';
     r.continuous = false;
+    r.interimResults = true;
+    let interrupted = false;
     r.onresult = (event) => {
       if (r !== current || received) return;
-      const text = event.results?.[0]?.[0]?.transcript?.trim();
+      const result = event.results?.[event.resultIndex || 0];
+      const text = result?.[0]?.transcript?.trim();
       if (!text) return;
+      if (!interrupted && duplex() && busy()) {
+        interrupted = true;
+        interrupt();
+      }
+      if (result.isFinal === false) {
+        interim(text);
+        return;
+      }
       received = true;
       quiet = 0;
       hint('');
@@ -70,13 +90,13 @@ export function webMicrophone({ busy, prepare, show, heard, hint, consent }) {
     r.onend = () => {
       if (r !== current) return;
       current = null;
-      if (!received && ++quiet >= 3) {
+      if (!received && !busy() && ++quiet >= 12) {
         stop();
         hint('一段时间没有听到声音，已结束收音。');
         return;
       }
       show(false, enabled);
-      if (enabled) retry = setTimeout(again, 650);
+      if (enabled) retry = setTimeout(again, duplex() ? 180 : 420);
       else if (!received) hint('没有听清，可以点一下再说。');
     };
     r.onerror = (e) => {
@@ -91,7 +111,7 @@ export function webMicrophone({ busy, prepare, show, heard, hint, consent }) {
     };
     try {
       show(true, enabled);
-      hint(enabled ? '连续对话中，说“结束对话”或点停止即可退出。' : '正在听，试试说“比个心”。');
+      if (!busy()) hint(enabled ? '正在听，说“结束对话”或点停止即可退出。' : '正在听，试试说“比个心”。');
       r.start();
     } catch {
       stop();
@@ -110,7 +130,9 @@ export function webMicrophone({ busy, prepare, show, heard, hint, consent }) {
     }
     if (loop || !authorized) {
       const description = loop
-        ? '连续对话会在每次回复结束后重新打开麦克风。点停止或切换到其他标签页就会退出。'
+        ? (allowInterruption()
+            ? '请戴耳机，白璃回答时也会收音，说话可打断她。'
+            : '每次回复结束后会自动继续听。') + '点停止或切换标签页就会退出。'
         : '语音指令每次听一句。';
       if (!consent(description + '浏览器可能把语音发送给它的在线识别服务，是否开始？')) return;
       authorized = true;
@@ -132,7 +154,14 @@ export function webMicrophone({ busy, prepare, show, heard, hint, consent }) {
       old.abort();
     } catch {}
     show(false, enabled);
-    if (enabled) retry = setTimeout(again, 650);
+    if (enabled) retry = setTimeout(again, duplex() ? 180 : 420);
   }
-  return { start, stop, pause, active: () => enabled || !!current };
+  function resumeNow() {
+    if (!enabled || current || document.hidden) return;
+    clearTimeout(retry);
+    prepare();
+    quiet = 0;
+    begin();
+  }
+  return { start, stop, pause, resumeNow, listening: () => !!current, active: () => enabled || !!current };
 }

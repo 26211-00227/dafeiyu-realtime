@@ -1158,3 +1158,36 @@ body:not(.immersive) #subtitles {
     margin-right: 5px;
   }
 }
+
+#device {
+  display:grid;
+  gap:6px;
+  border-bottom:1px solid var(--line);
+  padding:0 0 10px;
+}
+.deviceBar,#interruptOption {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  color:#e0dcfc;
+  font-size:14px;
+}
+#deviceLoad {
+  flex:none;
+  border:1px solid #d3c0ff66;
+  background:#493e79;
+  font-size:14px;
+  padding:8px 14px;
+}
+#deviceLoad:hover {background:#604a93}
+#deviceInfo {font-size:14px}
+#deviceMore {padding:0;border:0;background:none}
+#deviceMore summary {font-size:13px;color:var(--faint)}
+#deviceMore small {display:block;line-height:1.7;margin:8px 0;}
+#deviceMore a {color:#e5d6ff}
+#deviceProgress,#importModelFile {width:100%;accent-color:#d7bcff}
+#interruptOption input {accent-color:#c1a4ed;margin:0}
+#interruptOption {font-size:13px;gap:6px}
+.audioButtons #handsFree {background:#7158b1;font-size:15px;font-weight:600}
+.audioButtons #handsFree[aria-pressed='true'] {background:#92385e}
+@media(max-width:410px){.audioButtons #handsFree {font-size:13px;padding:7px}}

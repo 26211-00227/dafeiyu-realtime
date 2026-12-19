@@ -7,7 +7,9 @@ import { pathToFileURL } from 'node:url';
 const dest = process.argv[2] || 'dafeiyun.html';
 const standalone = process.argv.includes('--standalone'),
   light = process.argv.includes('--light');
-const split = !standalone && !light && existsSync('web/voice/pack.js');
+const localPack = existsSync('web/voice/pack.js');
+const split = !standalone && !light && localPack;
+const publicPack = standalone && !localPack;
 const { outputFiles } = await build({
   entryPoints: ['web/app.js'],
   bundle: true,
@@ -20,7 +22,8 @@ const css = readFileSync('web/style.css', 'utf8').replace(
   () => 'data:image/png;base64,' + readFileSync('web/assets/sky.png', 'base64'),
 );
 const bank = {};
-for (const name of ['baili-lines', 'reference-audio']) {
+if (publicPack) bank.lines = JSON.parse(readFileSync('docs/clips.json', 'utf8'));
+for (const name of publicPack ? [] : ['baili-lines', 'reference-audio']) {
   const src = resolve('web/assets/' + name + '.js');
   if (existsSync(src)) Object.assign(bank, await import(pathToFileURL(src)));
 }
@@ -60,7 +63,30 @@ if (standalone) {
     );
     return value;
   };
-  for (const resource of data('pack.js')) for (const file of resource.parts) data(file);
+  if (publicPack) {
+    const manifest = JSON.parse(readFileSync('docs/voice/pack.json', 'utf8'));
+    const append = (id, value) =>
+      appendFileSync(
+        dest,
+        '<script type="application/json" id="voice-' +
+          id +
+          '">' +
+          JSON.stringify(value).replaceAll('<', '\\u003c') +
+          '</script>\n',
+      );
+    for (const resource of manifest) {
+      resource.parts = resource.parts.map((file, i) => {
+        if (!/^[a-z]+-\d+-[a-f0-9]{10}\.bin$/.test(file) || !/^[a-z]+$/.test(resource.key))
+          throw Error('Invalid public voice path');
+        const id = resource.key + '-' + i + '.js';
+        append(id, readFileSync('docs/voice/' + file, 'base64'));
+        return id;
+      });
+    }
+    append('pack.js', manifest);
+  } else {
+    for (const resource of data('pack.js')) for (const file of resource.parts) data(file);
+  }
 }
 appendFileSync(dest, script + bottom);
 console.log('Created', dest, '·', Object.keys(bank.lines || {}).length, 'voiced phrases');

@@ -1,0 +1,5 @@
+docs/** linguist-generated=true
+docs/app.js -diff -text
+docs/clips.json -diff -text
+docs/voice/*.bin binary
+docs/*.wasm binary

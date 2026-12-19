@@ -11,10 +11,13 @@
     "postinstall": "npm run build",
     "desktop": "npx --package=electron@42 electron studio/desktop.cjs",
     "preview-file": "npm run build && node scripts/preview.mjs dafeiyun.html",
-    "browser-file": "npm run build && node scripts/preview.mjs dafeiyun.html --standalone"
+    "browser-file": "npm run build && node scripts/preview.mjs dafeiyun.html --standalone",
+    "site": "npm run build && node scripts/site.mjs",
+    "pages": "npm run build && node scripts/site.mjs docs"
   },
   "dependencies": {
     "@pixiv/three-vrm": "^3.6.1",
+    "@wllama/wllama": "2.4.0",
     "esbuild": "^0.28.2",
     "three": "^0.180.0",
     "ws": "^8.23.0"
