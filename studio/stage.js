@@ -90,7 +90,10 @@ export function init(host, tap) {
     orbiting = false,
     framing,
     drag,
-    vrm;
+    vrm,
+    whale,
+    whaleBones = {},
+    avatarKind = storage.getItem('baili.avatar') || 'whale';
   let gaze = 0,
     focus = 0,
     mode = 'idle',
@@ -242,23 +245,82 @@ export function init(host, tap) {
   }
   for (const id of ['place', 'palette', 'finish']) $(id).addEventListener('change', refresh);
   refresh();
+  function syncAvatarUi() {
+    const sw = $('switchAvatar');
+    const usingWhale = !vrm && avatarKind === 'whale' && !!whale;
+    original.visible = !vrm && !usingWhale;
+    if (whale) whale.visible = usingWhale;
+    $('palette').disabled = $('finish').disabled = !!vrm || usingWhale;
+    if (sw) {
+      sw.textContent = usingWhale ? '切原版白璃' : '切鲸鱼娘';
+      sw.hidden = !!vrm;
+    }
+    if (!vrm) {
+      $('modelNote').textContent = usingWhale ? '蓝发鲸鱼娘 · 3D' : '白龙 · 全身 3D';
+    }
+  }
+  async function loadWhale() {
+    if (whale) {
+      syncAvatarUi();
+      return;
+    }
+    const url = './assets/whale_maid_rigged.glb';
+    try {
+      const loader = new GLTFLoader();
+      const gltf = await loader.loadAsync(url);
+      const root = gltf.scene;
+      const bounds = new T.Box3().setFromObject(root);
+      const scale = 176 / (bounds.max.y - bounds.min.y);
+      root.scale.setScalar(scale);
+      root.position.y = -bounds.min.y * scale;
+      root.traverse((obj) => {
+        if (obj.isMesh && obj.material) {
+          obj.material.roughness = 0.82;
+          obj.material.metalness = 0.0;
+          obj.material.needsUpdate = true;
+        }
+        if (obj.isBone && obj.name) whaleBones[obj.name] = obj;
+      });
+      whale = root;
+      orbit.add(whale);
+      syncAvatarUi();
+    } catch (err) {
+      console.warn('Whale maid model unavailable, falling back to Baili:', err);
+      avatarKind = 'baili';
+      syncAvatarUi();
+    }
+  }
+  if ($('switchAvatar')) {
+    $('switchAvatar').onclick = async () => {
+      avatarKind = avatarKind === 'whale' ? 'baili' : 'whale';
+      try {
+        storage.setItem('baili.avatar', avatarKind);
+      } catch {}
+      if (avatarKind === 'whale' && !whale) {
+        $('modelNote').textContent = '载入鲸鱼娘…';
+        await loadWhale();
+      } else {
+        syncAvatarUi();
+      }
+    };
+  }
+  if (avatarKind === 'whale') loadWhale();
+  else syncAvatarUi();
   function use(next) {
     if (vrm) {
       vrm.scene.removeFromParent();
       VRMUtils.deepDispose(vrm.scene);
     }
     vrm = next;
-    original.visible = !next;
     if (next) orbit.add(next.scene);
-    $('palette').disabled = $('finish').disabled = !!next;
     $('builtin').hidden = !next;
+    syncAvatarUi();
     perform([]);
     reset();
     frameView(next ? 'full' : 'half');
   }
   $('builtin').onclick = () => {
     use(null);
-    $('modelNote').textContent = '白龙 · 全身 3D';
   };
   $('vrm').onchange = async (e) => {
     const file = e.target.files[0];
@@ -366,6 +428,66 @@ export function init(host, tap) {
       }))
         vrm.expressionManager?.setValue(k, v);
       vrm.update(dt);
+    } else if (whale && whale.visible) {
+      const nodAmt = t > nodAt && t - nodAt < 0.58 ? sin(((t - nodAt) * pi) / 0.58) : 0;
+      const actP = action && timing[action] ? clamp(since / timing[action], 0, 1) : 0;
+      const actEnv = action ? sin(actP * pi) : 0;
+      const breath = sin(t * 1.9);
+      const talkBounce = talk * sin(t * 11.5);
+      const happyBoost = emotion === 'happy' || ['dance', 'wave', 'heart', 'kiss'].includes(action) ? 1.8 : 1.0;
+
+      // Reset root transform and apply gentle motion / gestures
+      let rootYaw = 0,
+        rootAdvance = 0,
+        rootBob = breath * 0.65;
+      if (action === 'spin') rootYaw = actP * pi * 2;
+      else if (action === 'dance') {
+        rootYaw = sin(t * 4.2) * 0.22 * actEnv;
+        rootBob += Math.abs(sin(t * 6.5)) * 2.2 * actEnv;
+      } else if (action === 'walk') {
+        rootAdvance = sin(actP * pi) * 14;
+        rootBob += Math.abs(sin(t * 7.0)) * 1.6 * actEnv;
+      } else if (action === 'close' || action === 'hug' || action === 'kiss') {
+        rootAdvance = actEnv * 16;
+      }
+      whale.rotation.y = rootYaw;
+      whale.position.z = rootAdvance;
+      whale.position.y = rootBob;
+
+      const { Hips, Spine, Chest, Neck, Head, Tail } = whaleBones;
+      const bowAmt = action === 'bow' ? actEnv * 0.34 : 0;
+      const cuteTilt =
+        ['cheek', 'heart', 'wave', 'wink', 'kiss'].includes(action) ? actEnv * 0.14 : 0;
+      if (Hips) {
+        Hips.rotation.set(bowAmt * 0.35, sin(t * 0.7) * 0.03, action === 'dance' ? sin(t * 4.2) * 0.08 * actEnv : 0);
+      }
+      if (Spine) {
+        Spine.rotation.set(bowAmt * 0.45 + breath * 0.015, 0, cuteTilt * 0.25);
+      }
+      if (Chest) {
+        Chest.rotation.set(
+          bowAmt * 0.35 + breath * 0.02 + talk * 0.03,
+          gaze * 0.05,
+          sin(t * 1.1) * 0.018 + cuteTilt * 0.3,
+        );
+      }
+      if (Neck) {
+        Neck.rotation.set(focus * 0.06 + nodAmt * 0.12 + talkBounce * 0.025, gaze * 0.09, cuteTilt * 0.35);
+      }
+      if (Head) {
+        const actionNod = action === 'nod' ? sin(actP * pi * 2) * 0.22 : 0;
+        Head.rotation.set(
+          focus * 0.14 + nodAmt * 0.22 + actionNod + talkBounce * 0.05,
+          gaze * 0.22 + (action === 'wave' ? sin(t * 6) * 0.08 * actEnv : 0),
+          sin(t * 1.3) * 0.035 + cuteTilt * 0.55,
+        );
+      }
+      if (Tail) {
+        const tailFreq = 2.4 * happyBoost + talk * 2.5;
+        const tailAmp = 0.14 * happyBoost + talk * 0.08;
+        Tail.rotation.set(sin(t * tailFreq * 0.7) * 0.06, sin(t * tailFreq) * tailAmp, cos(t * tailFreq) * tailAmp * 0.45);
+      }
+      pose = { advance: rootAdvance, distance: actEnv, close: 0, smile: 0, mouth: talk, twist: gaze };
     } else {
       pose = girl.update({
         t,

@@ -49,6 +49,9 @@ write('voice/pack.json', JSON.stringify(manifest));
 write('clips.json', JSON.stringify(lines));
 write('.nojekyll', '');
 copy('web/assets/sky.png', 'assets/sky.png');
+if (existsSync('web/assets/whale_maid_rigged.glb')) {
+  copy('web/assets/whale_maid_rigged.glb', 'assets/whale_maid_rigged.glb');
+}
 write('style.css', read('web/style.css').replace('url(/assets/sky.png)', 'url(./assets/sky.png)'));
 copy('node_modules/@wllama/wllama/esm/single-thread/wllama.wasm', 'wllama.wasm');
 write(
